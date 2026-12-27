@@ -39,15 +39,21 @@ namespace Salon_Lepote_MBelma
         private readonly DataGridView tabelaZahteva = new();
         private readonly Label lblPuniRazlog = new();
 
+        private readonly Zaposleni? _ulogovaniRadnik;
         private List<Zaposleni> sviZaposleni = new();
         private List<Rezervacija> prikazaneRezervacije = new();
         private List<ZahtevZaSlobodneDane> prikazaniZahtevi = new();
         private Zaposleni? izabraniRadnik;
 
-        public FrmZaposleni()
+        public FrmZaposleni() : this(null) { }
+
+        public FrmZaposleni(Zaposleni? ulogovaniRadnik)
         {
+            _ulogovaniRadnik = ulogovaniRadnik;
             DoubleBuffered = true;
-            Text = "MBelma  |  Portal zaposlenih";
+            Text = ulogovaniRadnik != null
+                ? $"MBelma  |  {ulogovaniRadnik.Ime}"
+                : "MBelma  |  Portal zaposlenih";
             Size = new Size(1280, 790);
             MinimumSize = new Size(1060, 660);
             StartPosition = FormStartPosition.CenterParent;
@@ -55,8 +61,18 @@ namespace Salon_Lepote_MBelma
             Font = new Font("Segoe UI", 9.5F);
 
             SalonPodaci.OsigurajPocetnePodatke();
-            sviZaposleni = SalonPodaci.UcitajZaposlene();
-            izabraniRadnik = sviZaposleni.FirstOrDefault();
+            var svi = SalonPodaci.UcitajZaposlene();
+            if (_ulogovaniRadnik != null)
+            {
+                var pronadjeni = svi.FirstOrDefault(z => z.Id == _ulogovaniRadnik.Id) ?? _ulogovaniRadnik;
+                sviZaposleni = new List<Zaposleni> { pronadjeni };
+                izabraniRadnik = pronadjeni;
+            }
+            else
+            {
+                sviZaposleni = svi;
+                izabraniRadnik = sviZaposleni.FirstOrDefault();
+            }
 
             NapraviEkran();
             OsveziSve();
@@ -132,19 +148,20 @@ namespace Salon_Lepote_MBelma
                 Padding = new Padding(22, 14, 22, 16),
                 BackColor = SalonTheme.Krem
             };
-            glavni.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 316F));
+            glavni.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, _ulogovaniRadnik != null ? 0F : 316F));
             glavni.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
 
-            // Leva kolona: kartice svih radnika (svaka može da uđe kod sebe i kod kolega)
+            // Leva kolona: samo u admin/zbirnom režimu (kada je ulogovan jedan radnik, ne dupliramo karticu)
             var leviPanel = new Panel
             {
                 Dock = DockStyle.Fill,
                 Padding = new Padding(0, 0, 14, 0),
-                BackColor = SalonTheme.Krem
+                BackColor = SalonTheme.Krem,
+                Visible = _ulogovaniRadnik == null
             };
             var lblTimNaslov = new Label
             {
-                Text = "TIM SALONA  (5)",
+                Text = _ulogovaniRadnik != null ? "MOJ PROFIL" : $"TIM SALONA  ({sviZaposleni.Count})",
                 ForeColor = SalonTheme.Vino,
                 Font = new Font("Georgia", 11.5F, FontStyle.Bold),
                 Dock = DockStyle.Top,
@@ -152,7 +169,9 @@ namespace Salon_Lepote_MBelma
             };
             var lblTimPodnaslov = new Label
             {
-                Text = "Klikni na sebe ili koleginicu za pregled termina",
+                Text = _ulogovaniRadnik != null
+                    ? "Uvid u tvoje termine, platu i odsustva"
+                    : "Klikni na sebe ili koleginicu za pregled termina",
                 ForeColor = SalonTheme.SivaTekst,
                 Font = new Font("Segoe UI", 8.5F),
                 Dock = DockStyle.Top,
@@ -175,16 +194,18 @@ namespace Salon_Lepote_MBelma
             tabs.Font = new Font("Segoe UI", 9.8F, FontStyle.Bold);
             tabs.Padding = new Point(16, 7);
 
-            var tabMojRaspored = new TabPage("Raspored i termini") { BackColor = SalonTheme.Krem, Padding = new Padding(14) };
+            var tabMojRaspored = new TabPage("Moj raspored i termini") { BackColor = SalonTheme.Krem, Padding = new Padding(14) };
             var tabTim = new TabPage("Pregled celog tima") { BackColor = SalonTheme.Krem, Padding = new Padding(14) };
             var tabOdsustva = new TabPage("Slobodni dani (zahtevi)") { BackColor = SalonTheme.Krem, Padding = new Padding(14) };
 
             SastaviTabRaspored(tabMojRaspored);
-            SastaviTabPregledTima(tabTim);
+            if (_ulogovaniRadnik == null)
+                SastaviTabPregledTima(tabTim);
             SastaviTabSlobodniDani(tabOdsustva);
 
             tabs.TabPages.Add(tabMojRaspored);
-            tabs.TabPages.Add(tabTim);
+            if (_ulogovaniRadnik == null)
+                tabs.TabPages.Add(tabTim);
             tabs.TabPages.Add(tabOdsustva);
 
             glavni.Controls.Add(leviPanel, 0, 0);
@@ -203,63 +224,66 @@ namespace Salon_Lepote_MBelma
                 RowCount = 5,
                 BackColor = SalonTheme.Krem
             };
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 92F));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 86F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 84F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52F));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 58F));
 
             profilKartica.Dock = DockStyle.Fill;
             profilKartica.BackColor = Color.White;
             profilKartica.BorderStyle = BorderStyle.FixedSingle;
-            profilKartica.Margin = new Padding(0, 0, 0, 8);
+            profilKartica.Margin = new Padding(0, 0, 0, 10);
 
             var kpiRed = new FlowLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 WrapContents = false,
                 BackColor = SalonTheme.Krem,
-                Padding = new Padding(0, 2, 0, 0)
+                Padding = new Padding(0, 2, 0, 2)
             };
-            kpiRed.Controls.Add(SalonTheme.NapraviKpiKarticu("Ukupno termina", lblKpiUkupno, 165));
-            kpiRed.Controls.Add(SalonTheme.NapraviKpiKarticu("Termini danas", lblKpiDanas, 155));
-            kpiRed.Controls.Add(SalonTheme.NapraviKpiKarticu("Na čekanju", lblKpiCekanje, 150));
-            kpiRed.Controls.Add(SalonTheme.NapraviKpiKarticu("Mesečna plata", lblKpiPlata, 200));
+            kpiRed.Controls.Add(SalonTheme.NapraviKpiKarticu("Ukupno termina", lblKpiUkupno, 175));
+            kpiRed.Controls.Add(SalonTheme.NapraviKpiKarticu("Termini danas", lblKpiDanas, 165));
+            kpiRed.Controls.Add(SalonTheme.NapraviKpiKarticu("Na čekanju", lblKpiCekanje, 160));
+            kpiRed.Controls.Add(SalonTheme.NapraviKpiKarticu("Mesečna plata", lblKpiPlata, 210));
 
             var filterRed = new FlowLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 WrapContents = false,
                 BackColor = SalonTheme.Krem,
-                Padding = new Padding(0, 10, 0, 0)
+                Padding = new Padding(0, 10, 0, 6)
             };
-            filterRed.Controls.Add(new Label { Text = "Period:", AutoSize = true, ForeColor = SalonTheme.Vino, Margin = new Padding(0, 6, 5, 0) });
+            filterRed.Controls.Add(new Label { Text = "Period:", AutoSize = true, ForeColor = SalonTheme.Vino, Font = new Font("Segoe UI", 9.3F, FontStyle.Bold), Margin = new Padding(0, 6, 6, 0) });
             cmbPeriod.DropDownStyle = ComboBoxStyle.DropDownList;
-            cmbPeriod.Width = 148;
+            cmbPeriod.Width = 154;
             cmbPeriod.Items.AddRange(new object[] { "Svi dani", "Danas", "Sutra", "Narednih 7 dana" });
             cmbPeriod.SelectedIndex = 0;
-            cmbPeriod.Margin = new Padding(0, 2, 14, 0);
+            cmbPeriod.Margin = new Padding(0, 2, 18, 0);
             cmbPeriod.SelectedIndexChanged += (_, _) => OsveziTabeluTermina();
             filterRed.Controls.Add(cmbPeriod);
 
-            filterRed.Controls.Add(new Label { Text = "Status:", AutoSize = true, ForeColor = SalonTheme.Vino, Margin = new Padding(0, 6, 5, 0) });
+            filterRed.Controls.Add(new Label { Text = "Status:", AutoSize = true, ForeColor = SalonTheme.Vino, Font = new Font("Segoe UI", 9.3F, FontStyle.Bold), Margin = new Padding(0, 6, 6, 0) });
             cmbStatus.DropDownStyle = ComboBoxStyle.DropDownList;
-            cmbStatus.Width = 138;
+            cmbStatus.Width = 144;
             cmbStatus.Items.AddRange(new object[] { "Svi statusi", "Na čekanju", "Potvrđeno", "Završeno", "Odbijeno" });
             cmbStatus.SelectedIndex = 0;
-            cmbStatus.Margin = new Padding(0, 2, 14, 0);
+            cmbStatus.Margin = new Padding(0, 2, 18, 0);
             cmbStatus.SelectedIndexChanged += (_, _) => OsveziTabeluTermina();
             filterRed.Controls.Add(cmbStatus);
 
-            filterRed.Controls.Add(new Label { Text = "Klijent:", AutoSize = true, ForeColor = SalonTheme.Vino, Margin = new Padding(0, 6, 5, 0) });
-            txtPretraga.Width = 210;
+            filterRed.Controls.Add(new Label { Text = "Klijent:", AutoSize = true, ForeColor = SalonTheme.Vino, Font = new Font("Segoe UI", 9.3F, FontStyle.Bold), Margin = new Padding(0, 6, 6, 0) });
+            txtPretraga.Width = 230;
             txtPretraga.PlaceholderText = "Ime, opcija ili telefon...";
+            txtPretraga.BorderStyle = BorderStyle.FixedSingle;
             txtPretraga.Margin = new Padding(0, 2, 0, 0);
             txtPretraga.TextChanged += (_, _) => OsveziTabeluTermina();
             filterRed.Controls.Add(txtPretraga);
 
             SalonTheme.StilizujTabelu(tabelaTermina);
             tabelaTermina.Dock = DockStyle.Fill;
+            tabelaTermina.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+            tabelaTermina.RowTemplate.Height = 36;
 
             var akcije = new FlowLayoutPanel
             {
@@ -268,11 +292,11 @@ namespace Salon_Lepote_MBelma
                 Padding = new Padding(0, 12, 0, 0),
                 WrapContents = false
             };
-            var btnPotvrdi = SalonTheme.StilizujZelenoDugme("POTVRDI TERMIN", 160, 38);
-            var btnZavrsi = SalonTheme.StilizujPrimarnoDugme("OZNAČI ZAVRŠENO", 170, 38);
-            var btnOdbij = SalonTheme.StilizujCrvenoDugme("ODBIJ TERMIN", 145, 38);
-            var btnOsvezi = SalonTheme.StilizujSekundarnoDugme("Osveži", 100, 38);
-            btnPotvrdi.Margin = new Padding(0, 0, 10, 0);
+            var btnPotvrdi = SalonTheme.StilizujZelenoDugme("POTVRDI TERMIN", 168, 40);
+            var btnZavrsi = SalonTheme.StilizujPrimarnoDugme("OZNAČI ZAVRŠENO", 176, 40);
+            var btnOdbij = SalonTheme.StilizujCrvenoDugme("ODBIJ TERMIN", 150, 40);
+            var btnOsvezi = SalonTheme.StilizujSekundarnoDugme("Osveži", 104, 40);
+            btnPotvrdi.Margin = new Padding(0, 0, 12, 0);
             btnZavrsi.Margin = new Padding(0, 0, 10, 0);
             btnOdbij.Margin = new Padding(0, 0, 10, 0);
 
@@ -501,6 +525,8 @@ namespace Salon_Lepote_MBelma
 
             SalonTheme.StilizujTabelu(tabelaZahteva);
             tabelaZahteva.Dock = DockStyle.Fill;
+            tabelaZahteva.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+            tabelaZahteva.RowTemplate.Height = 36;
             tabelaZahteva.SelectionChanged += (_, _) => AzurirajPuniRazlog();
 
             var donjaTraka = new Panel { Dock = DockStyle.Fill, BackColor = SalonTheme.Krem, Padding = new Padding(0, 8, 0, 0) };
@@ -529,30 +555,54 @@ namespace Salon_Lepote_MBelma
 
         private void OsveziSve()
         {
-            sviZaposleni = SalonPodaci.UcitajZaposlene();
-            if (izabraniRadnik == null || !sviZaposleni.Any(z => z.Id == izabraniRadnik.Id))
-                izabraniRadnik = sviZaposleni.FirstOrDefault();
+            var svi = SalonPodaci.UcitajZaposlene();
+            if (_ulogovaniRadnik != null)
+            {
+                var pronadjeni = svi.FirstOrDefault(z => z.Id == _ulogovaniRadnik.Id) ?? _ulogovaniRadnik;
+                sviZaposleni = new List<Zaposleni> { pronadjeni };
+                izabraniRadnik = pronadjeni;
+                cmbZahtevRadnik.Enabled = false;
+                chkSamoIzabraniZahtevi.Checked = true;
+                chkSamoIzabraniZahtevi.Visible = false;
+            }
             else
-                izabraniRadnik = sviZaposleni.First(z => z.Id == izabraniRadnik.Id);
+            {
+                sviZaposleni = svi;
+                if (izabraniRadnik == null || !sviZaposleni.Any(z => z.Id == izabraniRadnik.Id))
+                    izabraniRadnik = sviZaposleni.FirstOrDefault();
+                else
+                    izabraniRadnik = sviZaposleni.First(z => z.Id == izabraniRadnik.Id);
+            }
 
             var prethodno = cmbZahtevRadnik.SelectedValue?.ToString() ?? izabraniRadnik?.Id;
             cmbZahtevRadnik.DataSource = null;
             cmbZahtevRadnik.DisplayMember = "Ime";
             cmbZahtevRadnik.ValueMember = "Id";
             cmbZahtevRadnik.DataSource = sviZaposleni.Select(z => new { z.Id, Ime = $"{z.Ime}  ({z.Usluga})" }).ToList();
-            if (prethodno != null) cmbZahtevRadnik.SelectedValue = prethodno;
+            if (prethodno != null && sviZaposleni.Any(z => z.Id == prethodno))
+                cmbZahtevRadnik.SelectedValue = prethodno;
 
             var zahtevi = SalonPodaci.UcitajSlobodneDane();
+            if (_ulogovaniRadnik != null && izabraniRadnik != null)
+                zahtevi = zahtevi.Where(z => string.Equals(z.RadnikIme, izabraniRadnik.Ime, StringComparison.OrdinalIgnoreCase)).ToList();
+
             int naCekanju = zahtevi.Count(z => z.Status == "Na čekanju");
+            string naslovHeader = _ulogovaniRadnik != null && izabraniRadnik != null
+                ? izabraniRadnik.Ime
+                : $"{sviZaposleni.Count} radnika";
             lblHeaderBadge.Text = naCekanju > 0
-                ? $"5 radnika  ·  {naCekanju} zahtev(a) čeka"
-                : "5 radnika  ·  Svi zahtevi obrađeni";
-            tabs.TabPages[2].Text = naCekanju > 0 ? $"Slobodni dani ({naCekanju})" : "Slobodni dani (zahtevi)";
+                ? $"{naslovHeader}  ·  {naCekanju} zahtev(a) čeka"
+                : $"{naslovHeader}  ·  Svi zahtevi obrađeni";
+
+            int odsTabIdx = tabs.TabPages.Count - 1;
+            if (odsTabIdx >= 0)
+                tabs.TabPages[odsTabIdx].Text = naCekanju > 0 ? $"Slobodni dani ({naCekanju})" : "Slobodni dani (zahtevi)";
 
             OsveziKarticeRadnika();
             OsveziProfilBaner();
             OsveziTabeluTermina();
-            OsveziPregledTima();
+            if (_ulogovaniRadnik == null)
+                OsveziPregledTima();
             OsveziTabeluZahteva();
         }
 
@@ -776,6 +826,7 @@ namespace Salon_Lepote_MBelma
 
         private void OsveziPregledTima()
         {
+            if (_ulogovaniRadnik != null) return;
             var sveRez = SalonPodaci.UcitajRezervacije();
             var svaOdsustva = SalonPodaci.UcitajSlobodneDane();
 
@@ -852,9 +903,9 @@ namespace Salon_Lepote_MBelma
                 .ThenBy(z => z.DatumOd)
                 .ToList();
 
-            prikazaniZahtevi = (!chkSamoIzabraniZahtevi.Checked || izabraniRadnik == null)
+            prikazaniZahtevi = (_ulogovaniRadnik == null && (!chkSamoIzabraniZahtevi.Checked || izabraniRadnik == null))
                 ? svi
-                : svi.Where(z => string.Equals(z.RadnikIme, izabraniRadnik.Ime, StringComparison.OrdinalIgnoreCase)).ToList();
+                : svi.Where(z => izabraniRadnik != null && string.Equals(z.RadnikIme, izabraniRadnik.Ime, StringComparison.OrdinalIgnoreCase)).ToList();
 
             tabelaZahteva.DataSource = null;
             tabelaZahteva.DataSource = prikazaniZahtevi.Select(z => new
@@ -960,6 +1011,11 @@ namespace Salon_Lepote_MBelma
             OsveziSve();
         }
 
+        private void InitializeComponent()
+        {
+
+        }
+
         private void PromeniStatusTermina(string noviStatus)
         {
             if (tabelaTermina.CurrentRow == null) return;
@@ -970,6 +1026,16 @@ namespace Salon_Lepote_MBelma
             var sve = SalonPodaci.UcitajRezervacije();
             var target = sve.FirstOrDefault(r => r.Id == izabrana.Id);
             if (target == null) return;
+
+            if (target.JeHitno)
+            {
+                MessageBox.Show(
+                    "Hitne termine (dupla cena) potvrđuje ili odbija isključivo administrator.",
+                    "Potrebno odobrenje administratora",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                return;
+            }
 
             target.Status = noviStatus;
             SalonPodaci.SacuvajRezervacije(sve);

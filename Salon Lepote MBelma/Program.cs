@@ -30,7 +30,7 @@ namespace Salon_Lepote_MBelma
                 return;
             }
 
-            Application.Run(new FrmPrijava());
+            Application.Run(new FrmDobrodosli());
         }
     }
 }

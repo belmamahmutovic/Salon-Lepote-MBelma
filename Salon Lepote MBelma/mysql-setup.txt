@@ -60,3 +60,8 @@ CREATE USER IF NOT EXISTS 'salon_app'@'localhost' IDENTIFIED BY '';
 GRANT SELECT, INSERT, UPDATE, DELETE, CREATE ON salon_lepote_mbelma.* TO 'salon_app'@'127.0.0.1';
 GRANT SELECT, INSERT, UPDATE, DELETE, CREATE ON salon_lepote_mbelma.* TO 'salon_app'@'localhost';
 FLUSH PRIVILEGES;
+
+-- Postavljanje korisničkog imena (ime radnika) i lozinke (1707005) za sve postojeće zaposlene:
+UPDATE zaposleni
+SET KorisnickoIme = TRIM(SUBSTRING_INDEX(Ime, ' ', 1)),
+    Lozinka = '1707005';

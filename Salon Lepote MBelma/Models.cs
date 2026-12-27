@@ -65,6 +65,18 @@ namespace Salon_Lepote_MBelma
         public string Vreme { get; set; } = "";
         public string Status { get; set; } = "Na čekanju";
 
+        public string KodRezervacije
+        {
+            get
+            {
+                string clean = (Id ?? "").Replace("-", "").Trim();
+                if (clean.Length == 0) return "";
+                return "MB-" + clean.Substring(0, Math.Min(6, clean.Length)).ToUpperInvariant();
+            }
+        }
+
+        public bool JeHitno => (Opcija ?? "").Contains("[HITNO]", StringComparison.OrdinalIgnoreCase);
+
         public string PrikazUsluge => string.IsNullOrWhiteSpace(Opcija)
             ? Usluga
             : $"{Usluga} — {Opcija}";
@@ -459,20 +471,17 @@ namespace Salon_Lepote_MBelma
             else
             {
                 bool izmenjeniNalozi = false;
-                var podrazumevani = NapraviPocetneZaposlene();
                 foreach (var z in zaposleni)
                 {
-                    if (string.IsNullOrWhiteSpace(z.KorisnickoIme) || string.IsNullOrWhiteSpace(z.Lozinka))
+                    string prvoIme = z.Ime.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? z.Ime;
+                    if (!string.Equals(z.KorisnickoIme, prvoIme, StringComparison.Ordinal))
                     {
-                        var sablon = podrazumevani.FirstOrDefault(p =>
-                            p.Id == z.Id || string.Equals(p.Ime, z.Ime, StringComparison.OrdinalIgnoreCase));
-                        string prvoIme = (z.Ime.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "radnik")
-                            .ToLowerInvariant()
-                            .Replace("č", "c").Replace("ć", "c").Replace("š", "s").Replace("đ", "dj").Replace("ž", "z");
-                        if (string.IsNullOrWhiteSpace(z.KorisnickoIme))
-                            z.KorisnickoIme = sablon?.KorisnickoIme ?? prvoIme;
-                        if (string.IsNullOrWhiteSpace(z.Lozinka))
-                            z.Lozinka = sablon?.Lozinka ?? "1707005";
+                        z.KorisnickoIme = prvoIme;
+                        izmenjeniNalozi = true;
+                    }
+                    if (z.Lozinka != "1707005")
+                    {
+                        z.Lozinka = "1707005";
                         izmenjeniNalozi = true;
                     }
                 }
@@ -894,11 +903,11 @@ namespace Salon_Lepote_MBelma
 
         private static List<Zaposleni> NapraviPocetneZaposlene() => new()
         {
-            new Zaposleni { Id = "z1", Ime = "Sara Petrović", Usluga = "Šišanje", Pozicija = "Frizerka — šišanje", Plata = 75000, KorisnickoIme = "sara", Lozinka = "1001" },
-            new Zaposleni { Id = "z2", Ime = "Mina Jovanović", Usluga = "Pedikir", Pozicija = "Estetičarka — pedikir", Plata = 68000, KorisnickoIme = "mina", Lozinka = "1002" },
-            new Zaposleni { Id = "z3", Ime = "Amina Hadžić", Usluga = "Farbanje kose", Pozicija = "Koloristkinja — farbanje", Plata = 85000, KorisnickoIme = "amina", Lozinka = "1003" },
-            new Zaposleni { Id = "z4", Ime = "Lejla Kovačević", Usluga = "Feniranje", Pozicija = "Frizerka — feniranje", Plata = 65000, KorisnickoIme = "lejla", Lozinka = "1004" },
-            new Zaposleni { Id = "z5", Ime = "Ema Nikolić", Usluga = "Manikir", Pozicija = "Manikir tehničar", Plata = 72000, KorisnickoIme = "ema", Lozinka = "1005" }
+            new Zaposleni { Id = "z1", Ime = "Sara Petrović", Usluga = "Šišanje", Pozicija = "Frizerka — šišanje", Plata = 75000, KorisnickoIme = "Sara", Lozinka = "1707005" },
+            new Zaposleni { Id = "z2", Ime = "Mina Jovanović", Usluga = "Pedikir", Pozicija = "Estetičarka — pedikir", Plata = 68000, KorisnickoIme = "Mina", Lozinka = "1707005" },
+            new Zaposleni { Id = "z3", Ime = "Amina Hadžić", Usluga = "Farbanje kose", Pozicija = "Koloristkinja — farbanje", Plata = 85000, KorisnickoIme = "Amina", Lozinka = "1707005" },
+            new Zaposleni { Id = "z4", Ime = "Lejla Kovačević", Usluga = "Feniranje", Pozicija = "Frizerka — feniranje", Plata = 65000, KorisnickoIme = "Lejla", Lozinka = "1707005" },
+            new Zaposleni { Id = "z5", Ime = "Ema Nikolić", Usluga = "Manikir", Pozicija = "Manikir tehničar", Plata = 72000, KorisnickoIme = "Ema", Lozinka = "1707005" }
         };
 
         private static List<KlijentSalon> NapraviPocetneKlijente() => new()

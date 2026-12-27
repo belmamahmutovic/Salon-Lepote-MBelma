@@ -30,7 +30,11 @@ namespace Salon_Lepote_MBelma
         private readonly Label lblOdsDetalj = new();
         private readonly TextBox txtOdsKomentar = new();
 
+        // Tab 4: Hitni termini (samo admin potvrđuje)
+        private readonly DataGridView tabelaHitnih = new();
+
         private List<Rezervacija> prikazaneRezervacije = new();
+        private List<Rezervacija> prikazaniHitni = new();
         private List<Zaposleni> sviZaposleni = new();
         private List<ZahtevZaSlobodneDane> prikazanaOdsustva = new();
 
@@ -111,14 +115,17 @@ namespace Salon_Lepote_MBelma
             var tabRezervacije = new TabPage("Rezervacije i termini") { BackColor = SalonTheme.Krem, Padding = new Padding(12) };
             var tabZaposleni = new TabPage("Zaposleni i plate") { BackColor = SalonTheme.Krem, Padding = new Padding(12) };
             var tabOdsustva = new TabPage("Slobodni dani (zahtevi)") { BackColor = SalonTheme.Krem, Padding = new Padding(12) };
+            var tabHitni = new TabPage("Hitni termini") { BackColor = SalonTheme.Krem, Padding = new Padding(12) };
 
             SastaviTabRezervacije(tabRezervacije);
             SastaviTabZaposleni(tabZaposleni);
             SastaviTabSlobodniDani(tabOdsustva);
+            SastaviTabHitni(tabHitni);
 
             tabs.TabPages.Add(tabRezervacije);
             tabs.TabPages.Add(tabZaposleni);
             tabs.TabPages.Add(tabOdsustva);
+            tabs.TabPages.Add(tabHitni);
             tabWrap.Controls.Add(tabs);
 
             Controls.Add(tabWrap);
@@ -336,6 +343,7 @@ namespace Salon_Lepote_MBelma
             OsveziTabeluRezervacija();
             OsveziTabeluZaposlenih();
             OsveziTabeluOdsustava();
+            OsveziTabeluHitnih();
         }
 
         private void OsveziKpi()
@@ -649,6 +657,113 @@ namespace Salon_Lepote_MBelma
             OsveziKpi();
             OsveziTabeluRezervacija();
             OsveziTabeluZaposlenih();
+            OsveziTabeluHitnih();
+        }
+
+        private void SastaviTabHitni(TabPage tab)
+        {
+            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, BackColor = SalonTheme.Krem };
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 58F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 56F));
+
+            var baner = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle,
+                Margin = new Padding(0, 0, 0, 8)
+            };
+            baner.Controls.Add(new Panel { Dock = DockStyle.Left, Width = 5, BackColor = SalonTheme.Crvena });
+            baner.Controls.Add(new Label
+            {
+                Text = "HITNI TERMINI — NAPLAĆUJU SE DUPLO (2× CENA)  ·  Zakazivanje sutra ili prekosutra. Samo administrator može da potvrdi ili odbije.",
+                ForeColor = SalonTheme.Crvena,
+                Font = new Font("Segoe UI", 10F, FontStyle.Bold),
+                AutoSize = true,
+                Location = new Point(16, 15)
+            });
+
+            SalonTheme.StilizujTabelu(tabelaHitnih);
+            tabelaHitnih.Dock = DockStyle.Fill;
+            tabelaHitnih.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+            tabelaHitnih.RowTemplate.Height = 36;
+
+            var akcije = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 10, 0, 0), BackColor = SalonTheme.Krem, WrapContents = false };
+            var btnPotvrdi = SalonTheme.StilizujZelenoDugme("POTVRDI HITAN TERMIN", 195, 40);
+            var btnZavrsi = SalonTheme.StilizujPrimarnoDugme("OZNAČI ZAVRŠENO", 170, 40);
+            var btnOdbij = SalonTheme.StilizujCrvenoDugme("ODBIJ HITAN TERMIN", 185, 40);
+            var btnOsvezi = SalonTheme.StilizujSekundarnoDugme("Osveži", 100, 40);
+            btnPotvrdi.Margin = new Padding(0, 0, 10, 0);
+            btnZavrsi.Margin = new Padding(0, 0, 10, 0);
+            btnOdbij.Margin = new Padding(0, 0, 10, 0);
+
+            btnPotvrdi.Click += (_, _) => PromeniStatusHitnog("Potvrđeno");
+            btnZavrsi.Click += (_, _) => PromeniStatusHitnog("Završeno");
+            btnOdbij.Click += (_, _) => PromeniStatusHitnog("Odbijeno");
+            btnOsvezi.Click += (_, _) => OsveziSve();
+
+            akcije.Controls.AddRange(new Control[] { btnPotvrdi, btnZavrsi, btnOdbij, btnOsvezi });
+
+            layout.Controls.Add(baner, 0, 0);
+            layout.Controls.Add(tabelaHitnih, 0, 1);
+            layout.Controls.Add(akcije, 0, 2);
+            tab.Controls.Add(layout);
+        }
+
+        private void OsveziTabeluHitnih()
+        {
+            prikazaniHitni = SalonPodaci.UcitajRezervacije()
+                .Where(r => r.JeHitno)
+                .OrderBy(r => r.Status == "Na čekanju" ? 0 : 1)
+                .ThenBy(r => r.Datum)
+                .ThenBy(r => r.Vreme)
+                .ToList();
+
+            int ceka = prikazaniHitni.Count(r => r.Status == "Na čekanju");
+            if (tabs.TabPages.Count > 3)
+                tabs.TabPages[3].Text = ceka > 0 ? $"Hitni termini ({ceka})" : "Hitni termini";
+
+            tabelaHitnih.DataSource = null;
+            tabelaHitnih.DataSource = prikazaniHitni.Select(r => new
+            {
+                Kod = r.KodRezervacije,
+                Dan = $"{SalonPodaci.NazivDanaSrpski(r.Datum)}, {r.Datum:dd.MM.yyyy}",
+                Vreme = r.Vreme,
+                Klijent = r.Ime,
+                r.Telefon,
+                Usluga = r.PrikazUsluge,
+                Radnik = r.Radnik,
+                DuplaCena = SalonPodaci.FormatirajCenu(r.Cena),
+                r.Status
+            }).ToList();
+
+            if (tabelaHitnih.Columns["DuplaCena"] is { } cCena)
+                cCena.HeaderText = "Cena (2× hitno)";
+            if (tabelaHitnih.Columns.Contains("Status"))
+            {
+                foreach (DataGridViewRow red in tabelaHitnih.Rows)
+                    SalonTheme.StilizujStatusCeliju(red.Cells["Status"], red.Cells["Status"].Value?.ToString() ?? "");
+            }
+        }
+
+        private void PromeniStatusHitnog(string noviStatus)
+        {
+            if (tabelaHitnih.CurrentRow == null) return;
+            int idx = tabelaHitnih.CurrentRow.Index;
+            if (idx < 0 || idx >= prikazaniHitni.Count) return;
+
+            var izabrana = prikazaniHitni[idx];
+            var sve = SalonPodaci.UcitajRezervacije();
+            var target = sve.FirstOrDefault(r => r.Id == izabrana.Id);
+            if (target == null) return;
+
+            target.Status = noviStatus;
+            SalonPodaci.SacuvajRezervacije(sve);
+            OsveziKpi();
+            OsveziTabeluRezervacija();
+            OsveziTabeluZaposlenih();
+            OsveziTabeluHitnih();
         }
     }
 }

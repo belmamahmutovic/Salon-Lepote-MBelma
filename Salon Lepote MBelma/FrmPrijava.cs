@@ -140,6 +140,8 @@ namespace Salon_Lepote_MBelma
         private UslugaDefinicija izabranaUsluga;
         private OpcijaUsluge izabranaOpcija;
         private string izabranoVreme = "";
+        private string _poslednjiKod = "";
+        private string _poslednjiTelefon = "";
 
         public FrmPrijava()
         {
@@ -209,11 +211,31 @@ namespace Salon_Lepote_MBelma
             btnAdmin.Click += (_, _) => PrikaziAdministraciju();
 
             var btnZaposleni = SalonTheme.StilizujHeaderDugme("ZAPOSLENI", 142, 42);
-            btnZaposleni.Margin = new Padding(0, 0, 0, 0);
+            btnZaposleni.Margin = new Padding(12, 0, 0, 0);
             btnZaposleni.Click += (_, _) => PrikaziZaposlene();
+
+            var btnStatusTermina = SalonTheme.StilizujHeaderDugme("STATUS TERMINA", 164, 42);
+            btnStatusTermina.Margin = new Padding(12, 0, 0, 0);
+            btnStatusTermina.Click += (_, _) => SalonTheme.PrikaziStatusKlijenta(this, _poslednjiKod, _poslednjiTelefon);
+
+            var btnHitniTermini = SalonTheme.StilizujHeaderDugme("HITNI TERMINI", 158, 42);
+            btnHitniTermini.Margin = new Padding(0, 0, 0, 0);
+            btnHitniTermini.ForeColor = Color.FromArgb(255, 195, 195);
+            btnHitniTermini.Click += (_, _) =>
+            {
+                var hitna = SalonTheme.PrikaziHitneTermine(this);
+                if (hitna != null)
+                {
+                    _poslednjiKod = hitna.KodRezervacije;
+                    _poslednjiTelefon = hitna.Telefon;
+                    OsveziTermine();
+                }
+            };
 
             panelNav.Controls.Add(btnAdmin);
             panelNav.Controls.Add(btnZaposleni);
+            panelNav.Controls.Add(btnStatusTermina);
+            panelNav.Controls.Add(btnHitniTermini);
 
             zaglavlje.Controls.Add(panelNav);
             zaglavlje.Controls.Add(brend);
@@ -501,6 +523,11 @@ namespace Salon_Lepote_MBelma
             OznaciBrziDatum();
             OsveziTermine();
             AzurirajRezime();
+            SalonTheme.DodajStrelicuNavigacije(this, jeNapred: false, () =>
+            {
+                DialogResult = DialogResult.Retry;
+                Close();
+            });
             Shown += (_, _) => { PrilagodiVisineKartica(); PrilagodiSirinuOpcija(); };
         }
 
@@ -871,6 +898,14 @@ namespace Salon_Lepote_MBelma
                 stavka.Izabrana = stavka.Opcija.Naziv == izabranaOpcija.Naziv;
         }
 
+        private static bool JeTerminProsao(DateTime datum, string vreme)
+        {
+            if (datum.Date < DateTime.Today) return true;
+            if (datum.Date > DateTime.Today) return false;
+            if (!TimeSpan.TryParse(vreme, out var satiMinuti)) return false;
+            return datum.Date.Add(satiMinuti) <= DateTime.Now;
+        }
+
         private void OsveziTermine()
         {
             mrezaTermina.SuspendLayout();
@@ -894,34 +929,47 @@ namespace Salon_Lepote_MBelma
                 vremena.Add($"{sat:00}:30");
             }
 
+            if (!string.IsNullOrWhiteSpace(izabranoVreme) && JeTerminProsao(izborDatuma.Value.Date, izabranoVreme))
+                izabranoVreme = "";
+
             int slobodnih = 0;
             int zauzetih = 0;
+            int proslih = 0;
 
             for (int i = 0; i < vremena.Count; i++)
             {
                 string vreme = vremena[i];
-                bool zauzet = naOdsustvu || zauzeti.Contains(vreme);
-                if (zauzet) zauzetih++; else slobodnih++;
+                bool prosao = JeTerminProsao(izborDatuma.Value.Date, vreme);
+                bool zauzet = !prosao && (naOdsustvu || zauzeti.Contains(vreme));
+                bool nedostupan = prosao || zauzet;
 
-                bool izabran = !zauzet && izabranoVreme == vreme;
+                if (prosao) proslih++;
+                else if (zauzet) zauzetih++;
+                else slobodnih++;
+
+                bool izabran = !nedostupan && izabranoVreme == vreme;
+                string tekst = prosao
+                    ? $"{vreme}\nProšlo"
+                    : (naOdsustvu
+                        ? $"{vreme}\nNe radi"
+                        : (zauzet ? $"{vreme}\nZauzeto" : (izabran ? $"{vreme}\nIzabrano" : $"{vreme}\nSlobodno")));
+
                 var dugme = new Button
                 {
                     Dock = DockStyle.Fill,
                     Margin = new Padding(4),
                     FlatStyle = FlatStyle.Flat,
                     Font = new Font("Segoe UI", 10F, FontStyle.Bold),
-                    Text = naOdsustvu
-                        ? $"{vreme}\nNe radi"
-                        : (zauzet ? $"{vreme}\nZauzeto" : (izabran ? $"{vreme}\nIzabrano" : $"{vreme}\nSlobodno")),
-                    BackColor = zauzet ? SalonTheme.ZauzetoBg : (izabran ? SalonTheme.Vino : Color.White),
-                    ForeColor = zauzet ? SalonTheme.ZauzetoTekst : (izabran ? Color.White : SalonTheme.Vino),
-                    Enabled = !zauzet,
-                    Cursor = zauzet ? Cursors.Default : Cursors.Hand,
+                    Text = tekst,
+                    BackColor = nedostupan ? SalonTheme.ZauzetoBg : (izabran ? SalonTheme.Vino : Color.White),
+                    ForeColor = nedostupan ? SalonTheme.ZauzetoTekst : (izabran ? Color.White : SalonTheme.Vino),
+                    Enabled = !nedostupan,
+                    Cursor = nedostupan ? Cursors.Default : Cursors.Hand,
                     Tag = vreme
                 };
-                dugme.FlatAppearance.BorderColor = zauzet ? SalonTheme.ZauzetoIvica : SalonTheme.Zlatna;
+                dugme.FlatAppearance.BorderColor = nedostupan ? SalonTheme.ZauzetoIvica : SalonTheme.Zlatna;
                 dugme.FlatAppearance.BorderSize = izabran ? 2 : 1;
-                if (!zauzet)
+                if (!nedostupan)
                 {
                     dugme.FlatAppearance.MouseOverBackColor = SalonTheme.KremTamniji;
                     dugme.Click += (_, _) =>
@@ -942,7 +990,9 @@ namespace Salon_Lepote_MBelma
             }
             else
             {
-                lblStatistikaTermina.Text = $"{slobodnih} slobodnih  ·  {zauzetih} zauzetih";
+                lblStatistikaTermina.Text = proslih > 0
+                    ? $"{slobodnih} slobodnih  ·  {zauzetih} zauzetih  ·  {proslih} prošlo"
+                    : $"{slobodnih} slobodnih  ·  {zauzetih} zauzetih";
                 lblStatistikaTermina.ForeColor = slobodnih > 0 ? SalonTheme.Zelena : SalonTheme.Crvena;
             }
             mrezaTermina.ResumeLayout();
@@ -984,6 +1034,15 @@ namespace Salon_Lepote_MBelma
                 return;
             }
 
+            if (JeTerminProsao(izborDatuma.Value.Date, izabranoVreme))
+            {
+                MessageBox.Show("Ovaj termin je već prošao. Izaberite neki od narednih slobodnih termina.", "Termin je prošao", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                izabranoVreme = "";
+                OsveziTermine();
+                AzurirajRezime();
+                return;
+            }
+
             string radnik = SalonPodaci.PronadjiRadnikaZaUslugu(izabranaUsluga.Naziv);
             if (SalonPodaci.JeRadnikNaOdsustvu(radnik, izborDatuma.Value.Date, out var odsustvo))
             {
@@ -994,7 +1053,7 @@ namespace Salon_Lepote_MBelma
             using var forma = new Form
             {
                 Text = "Podaci za rezervaciju",
-                ClientSize = new Size(430, 320),
+                ClientSize = new Size(560, 496),
                 StartPosition = FormStartPosition.CenterParent,
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false,
@@ -1003,40 +1062,115 @@ namespace Salon_Lepote_MBelma
                 Font = Font
             };
 
-            var traka = new Panel { Dock = DockStyle.Top, Height = 56, BackColor = SalonTheme.Vino };
+            var traka = new Panel { Dock = DockStyle.Top, Height = 68, BackColor = SalonTheme.Vino };
+            traka.Controls.Add(new Panel { Dock = DockStyle.Bottom, Height = 3, BackColor = SalonTheme.Zlatna });
+            traka.Controls.Add(new Label
+            {
+                Text = "MBELMA  ·  ZAHTEV ZA REZERVACIJU",
+                ForeColor = SalonTheme.ZlatnaSvetla,
+                Font = new Font("Georgia", 8.5F, FontStyle.Bold),
+                AutoSize = true,
+                Location = new Point(26, 13)
+            });
             traka.Controls.Add(new Label
             {
                 Text = "Potvrda zahteva za termin",
                 ForeColor = Color.White,
-                Font = new Font("Georgia", 13F, FontStyle.Bold),
+                Font = new Font("Georgia", 14.5F, FontStyle.Bold),
                 AutoSize = true,
-                Location = new Point(22, 16)
+                Location = new Point(24, 30)
             });
 
-            var imeLabel = new Label { Text = "Ime i prezime:", Location = new Point(24, 72), AutoSize = true, ForeColor = SalonTheme.Vino };
-            var ime = new TextBox { Location = new Point(24, 96), Width = 380 };
-            var telLabel = new Label { Text = "Broj telefona:", Location = new Point(24, 132), AutoSize = true, ForeColor = SalonTheme.Vino };
-            var telefon = new TextBox { Location = new Point(24, 156), Width = 380 };
+            // Uputstvo u 4 koraka direktno unutar dijaloga za rezervaciju
+            var lblKoraciNaslov = new Label
+            {
+                Text = "Kako funkcioniše zakazivanje:",
+                Location = new Point(26, 82),
+                AutoSize = true,
+                ForeColor = SalonTheme.Vino,
+                Font = new Font("Georgia", 9.6F, FontStyle.Bold)
+            };
 
-            var detaljiPanel = new Panel { Location = new Point(24, 196), Size = new Size(380, 56), BackColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
+            var tabelaKoraka = new TableLayoutPanel
+            {
+                Location = new Point(26, 106),
+                Size = new Size(508, 124),
+                ColumnCount = 2,
+                RowCount = 2,
+                BackColor = SalonTheme.Krem
+            };
+            tabelaKoraka.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            tabelaKoraka.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            tabelaKoraka.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+            tabelaKoraka.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+
+            (string Role, string Naslov, string Opis, Color Akcent)[] koraci =
+            {
+                ("KLIJENT", "1. Zakazuje termin", "Bira uslugu, datum, vreme i ostavlja kontakt.", SalonTheme.Zlatna),
+                ("KLIJENT", "2. Čeka potvrdu", "Dobija šifru i status „Na čekanju“.", SalonTheme.Amber),
+                ("ADMIN", "3. Pregleda zahtev", "Prihvata ili odbija zakazivanje.", SalonTheme.Vino),
+                ("KLIJENT", "4. Dobija obaveštenje", "Saznaje status pod „STATUS TERMINA“.", SalonTheme.Zelena)
+            };
+
+            for (int i = 0; i < koraci.Length; i++)
+            {
+                var k = koraci[i];
+                var karticaKorak = new Panel
+                {
+                    Dock = DockStyle.Fill,
+                    BackColor = Color.White,
+                    BorderStyle = BorderStyle.FixedSingle,
+                    Margin = new Padding(i % 2 == 0 ? 0 : 5, i < 2 ? 0 : 5, i % 2 == 0 ? 5 : 0, i < 2 ? 5 : 0)
+                };
+                karticaKorak.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 3, BackColor = k.Akcent });
+                karticaKorak.Controls.Add(new Label
+                {
+                    Text = $"{k.Role}  ·  {k.Naslov}",
+                    ForeColor = SalonTheme.Vino,
+                    Font = new Font("Georgia", 8.6F, FontStyle.Bold),
+                    AutoSize = true,
+                    Location = new Point(10, 9)
+                });
+                karticaKorak.Controls.Add(new Label
+                {
+                    Text = k.Opis,
+                    ForeColor = SalonTheme.SivaTekst,
+                    Font = new Font("Segoe UI", 8F),
+                    AutoSize = true,
+                    Location = new Point(10, 29)
+                });
+                tabelaKoraka.Controls.Add(karticaKorak, i % 2, i / 2);
+            }
+
+            var imeLabel = new Label { Text = "Ime i prezime:", Location = new Point(26, 244), AutoSize = true, ForeColor = SalonTheme.Vino, Font = new Font("Segoe UI", 9.5F, FontStyle.Bold) };
+            var ime = new TextBox { Location = new Point(26, 268), Width = 508, BorderStyle = BorderStyle.FixedSingle };
+            var telLabel = new Label { Text = "Broj telefona:", Location = new Point(26, 306), AutoSize = true, ForeColor = SalonTheme.Vino, Font = new Font("Segoe UI", 9.5F, FontStyle.Bold) };
+            var telefon = new TextBox { Location = new Point(26, 330), Width = 508, BorderStyle = BorderStyle.FixedSingle };
+
+            var detaljiPanel = new Panel { Location = new Point(26, 370), Size = new Size(508, 58), BackColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
+            detaljiPanel.Controls.Add(new Panel { Dock = DockStyle.Left, Width = 4, BackColor = SalonTheme.Zlatna });
             detaljiPanel.Controls.Add(new Label
             {
                 Text = $"{izabranaUsluga.Naziv} — {izabranaOpcija.Naziv}  ·  {izabranaOpcija.PrikazCena}\nRadnik: {radnik}  ·  {izborDatuma.Value:dd.MM.yyyy} u {izabranoVreme}",
-                Location = new Point(10, 8),
+                Location = new Point(14, 10),
                 AutoSize = true,
                 ForeColor = SalonTheme.Vino,
-                Font = new Font("Segoe UI", 9F, FontStyle.Bold)
+                Font = new Font("Segoe UI", 9.2F, FontStyle.Bold)
             });
 
-            var btnOtkazi = SalonTheme.StilizujSekundarnoDugme("Otkaži", 110, 38);
-            btnOtkazi.Location = new Point(116, 266);
+            var btnOtkazi = SalonTheme.StilizujSekundarnoDugme("Otkaži", 118, 40);
+            btnOtkazi.Location = new Point(226, 442);
             btnOtkazi.DialogResult = DialogResult.Cancel;
 
-            var potvrdi = SalonTheme.StilizujPrimarnoDugme("POŠALJI ZAHTEV", 170, 38);
-            potvrdi.Location = new Point(234, 266);
+            var potvrdi = SalonTheme.StilizujPrimarnoDugme("POŠALJI ZAHTEV", 180, 40);
+            potvrdi.Location = new Point(354, 442);
             potvrdi.DialogResult = DialogResult.OK;
 
-            forma.Controls.AddRange(new Control[] { traka, imeLabel, ime, telLabel, telefon, detaljiPanel, btnOtkazi, potvrdi });
+            forma.Controls.AddRange(new Control[]
+            {
+                traka, lblKoraciNaslov, tabelaKoraka,
+                imeLabel, ime, telLabel, telefon, detaljiPanel, btnOtkazi, potvrdi
+            });
             forma.AcceptButton = potvrdi;
             forma.CancelButton = btnOtkazi;
 
@@ -1059,7 +1193,7 @@ namespace Salon_Lepote_MBelma
                 return;
             }
 
-            sve.Add(new Rezervacija
+            var nova = new Rezervacija
             {
                 Id = Guid.NewGuid().ToString("N"),
                 Ime = ime.Text.Trim(),
@@ -1071,12 +1205,22 @@ namespace Salon_Lepote_MBelma
                 Datum = izborDatuma.Value.Date,
                 Vreme = izabranoVreme,
                 Status = "Na čekanju"
-            });
+            };
+            sve.Add(nova);
             SalonPodaci.SacuvajRezervacije(sve);
+            _poslednjiKod = nova.KodRezervacije;
+            _poslednjiTelefon = nova.Telefon;
 
             MessageBox.Show(
-                $"Vaš zahtev za termin je poslat!\n\nUsluga: {izabranaUsluga.Naziv} — {izabranaOpcija.Naziv}\nRadnik: {radnik}\nDatum: {izborDatuma.Value:dd.MM.yyyy} u {izabranoVreme}\nCena: {izabranaOpcija.PrikazCena}",
-                "Zahtev primljen",
+                $"Vaš zahtev za termin je poslat!\n\n" +
+                $"Šifra rezervacije: {nova.KodRezervacije}  (sačuvajte ovu šifru!)\n" +
+                $"Usluga: {izabranaUsluga.Naziv} — {izabranaOpcija.Naziv}\n" +
+                $"Radnik: {radnik}\n" +
+                $"Datum: {izborDatuma.Value:dd.MM.yyyy} u {izabranoVreme}\n" +
+                $"Cena: {izabranaOpcija.PrikazCena}\n" +
+                $"Status: Na čekanju\n\n" +
+                $"Kada admin pregleda zahtev, potvrdu ili obaveštenje možete proveriti klikom na „STATUS TERMINA“ koristeći šifru {nova.KodRezervacije} i svoj broj telefona.",
+                "Zahtev primljen — sačuvajte šifru",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
 
@@ -1099,10 +1243,13 @@ namespace Salon_Lepote_MBelma
 
         private void PrikaziZaposlene()
         {
-            if (!SalonTheme.PrikaziPrijavu(this, "Prijava zaposlenih", "zaposleni", "1707005", "Unesite korisničko ime i lozinku za pristup portalu zaposlenih."))
+            SalonPodaci.OsigurajPocetnePodatke();
+            var zaposleni = SalonPodaci.UcitajZaposlene();
+            var ulogovani = SalonTheme.PrikaziPrijavuZaposlenog(this, zaposleni);
+            if (ulogovani == null)
                 return;
 
-            using var panel = new FrmZaposleni();
+            using var panel = new FrmZaposleni(ulogovani);
             panel.ShowDialog(this);
             OsveziTermine();
         }
